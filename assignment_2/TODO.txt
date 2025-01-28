@@ -1,0 +1,6 @@
+- Movement Action Server (Get from Client, Sub to WorldPose, Publish to CMDvel)
+- Action Client (Send Pose)
+- Gazebo Bridge
+- Action Server (Velocity Controller)
+- Camera Action Server(Get from Client, sub to camera, save to disk)
+
