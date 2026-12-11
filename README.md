@@ -1,83 +1,42 @@
-# CAP6990 Assignment 8
+# Applied Robotics · From ROS 2 topics to graph SLAM
 
-This code is hosted at the following repository:
-https://github.com/ErikCLabrot/CAP6990_Applied_Robotics
+**Erik LaBrot · University of West Florida · CAP 6990 · Spring 2025**
 
-CAP6990 Assignment 7 is an implementation of an offline graph slam pipeline. Data is recorded and written to a file in a manner similar to the g2o format. This data is then used
-to construct a pose graph optimization problem in ceres, run the problem, and validate the output with plots and calculations.
+I built a simulated robot that could plan around obstacles, estimate its motion from LiDAR and an IMU, and use camera observations to correct its estimated path after a drive. Each [course milestone](coursework/README.md) builds toward the final Gazebo experiment.
 
-Additionally, there is a non-working implementation of the same pipeline using NLOpt contained in the project for future development and refinement.
+## How much drift could the robot correct?
 
-Features are landmarked by aruco markers on the sides of obstacles in the environment. There is a semi-complete implementation of a lidar based landmarking feature. See the file 
-in question for more details.
+On one saved drive, the extended Kalman filter (EKF) estimated the robot’s position with **1.029 m** of root mean square error. After offline graph optimization, the error was **0.232 m** across the same 540 poses, a **77.5% reduction**.
 
+![The orange EKF trajectory drifts away from Gazebo ground truth. The optimized trajectory tracks it more closely, although error grows toward the end.](docs/trajectory.png)
 
-## Dependencies
-This project depends on the following to run:
+The largest visible correction is along the lower straightaway. Near the end of the run, the optimized position still differs from ground truth by about half a meter. A useful follow-up would be to compare error with the number and geometry of visible landmarks on repeated drives.
 
-[ROS2 Jazzy](https://docs.ros.org/en/jazzy/Installation.html)
+### Check the result without ROS or Gazebo
 
-[Gazebo Sim 8.7](https://gazebosim.org/api/sim/8/install.html)
+From the repository root, use Python 3 with NumPy and Matplotlib installed. The [original plotter](offline_graph_optimizer/data/graph_slam_plotter.py) reads the committed files and draws the trajectories. Its formatting differs from the figure above.
 
-[Ros-Gazebo-Bridge for Gazebo Harmonic](https://gazebosim.org/docs/latest/ros_installation/)
-
-[Shapely](https://pypi.org/project/shapely/)
-
-[CVXPY](https://www.cvxpy.org/)
-
-[SciPy](https://scipy.org/) - primarily for KDTree in the Lidar Odometry
-
-[CERES] http://ceres-solver.org/
-
-## Installation
-Create a functioning ROS2 Workspace by following the ROS2 Documentation found [here](https://docs.ros.org/en/jazzy/Tutorials/Beginner-Client-Libraries/Creating-A-Workspace/Creating-A-Workspace.html)
-
-Unzip the folder into your ROS2 Workspace /src folder. You should have an applied_robotics and applied_robotics_utilities folder in your /src folder now.
-
-Navigate to the root of your workspace and build your workspace using
-
-```bash
-colcon build
+```sh
+cd offline_graph_optimizer/data
+python3 graph_slam_plotter.py
 ```
 
-A pre-compiled optimizer solution is provided in the offline_graph_optimizer. A CMakeLists.txt is also provided in case you'd like to build it yourself. Navigate to the build directory, and run the following (NOTE: Requires a c++17 compatible compiler)
+Expected output for the saved data
 
-```bash
-cmake ..
-make
+```text
+RMSE (EKF vs Ground Truth): 1.0287
+RMSE (SLAM vs Ground Truth): 0.2315
 ```
 
-## Usage
-Collecting data can be performed by running the following command:
+This comparison uses 2D Euclidean position error in meters. The [logger](applied_robotics/applied_robotics/pose_graph_collection.py) saves the latest Gazebo ground truth at each EKF callback. The plotter compares poses in recording order, without independent timestamp synchronization. Both estimates come from one simulation. The offline solver can use observations from later in the drive.
 
-```
-ros2 launch applied_robotics assignment_8.launch.py
-```
+## Follow the data
 
-This will create 3 files in the root of your workspace: ground_truth_poses.txt, laserscans.txt, pose_graph_log.txt. Copy these files, and move them to the data directory of offline_graph_optimizer.
-Then, navigate to the build folder of offline_graph_optimizer.
+1. **LiDAR odometry.** [Iterative closest point](applied_robotics/applied_robotics/icp.py) registers successive scans. The [odometry node](applied_robotics/applied_robotics/icp_node.py) accumulates the transforms.
+2. **State estimation.** The [EKF node](applied_robotics/applied_robotics/ekf_node.py) predicts motion from the simulated IMU and updates the estimate with LiDAR odometry.
+3. **Landmarks.** The [camera node](applied_robotics/applied_robotics/aruco_detector.py) uses OpenCV’s solvePnP to locate an ArUco marker, then offsets the marker pose to estimate the cube center in the robot frame.
+4. **Offline optimization.** The [C++ solver](offline_graph_optimizer/graph_slam_solver.cpp) uses Ceres to fit poses and landmark positions using relative observations and a command-based motion model. The [saved results](offline_graph_optimizer/data/graph_slam_result.txt) contain 540 poses and nine landmarks.
 
-The graph can be optimized by running the following:
-```bash
-./graph_slam_solver ../data/pose_graph_log.txt
-```
-This will run the solver, and produce a file in the data folder: graph_slam_result.txt
+[Course history](coursework/README.md) · [Build and experiment notes](docs/experiment.md) · [ROS messages and actions](applied_robotics_utilities)
 
-Two additonal python scripts are contained in the data folder to assist in data visualization.
-
-graph_slam_plotter.py will produce a graph of the 3 different trajectories: ground_truth, EKF, and slam_optimized. It will also calculate the RMSE. If the results are not to your liking, 
-then edit the info scaling factors in the .cpp file for graph_slam_optimizer, build the project again, and run with the same data. Increasing/decreasing the reliance on landmarks can sometimes
-bring the graph in a little better.
-
-You can run graph_slam_plotter with the following:
-
-```bash
-python3 graph_slam_solver.py
-```
-
-Likewise, there's also a script that will take the saved laserscans in laserscan.txt (which are actually deskewed coordinates, so these files are candidates for renaming in the future), 
-compute the necessary transforms, and plot the ekf and graph-slam points, as well as the ground truth points for comparison. This can be run by:
-
-```bash
-python3 laserscan_plotter.py
-```
+The original course code includes AI-assisted work. The source headers credit ChatGPT (GPT-4o) for much of the C++ solver and scan plotter, and parts of the experimental Python optimizer.

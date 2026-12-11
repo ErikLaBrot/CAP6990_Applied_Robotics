@@ -28,3 +28,12 @@ rosidl_typesupport_*/
 .envrc
 .zip
 .mp4
+
+# Local workspace and optimizer outputs
+build/
+install/
+log/
+*.zip
+/ground_truth_poses.txt
+/laserscans.txt
+/pose_graph_log.txt
